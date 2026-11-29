@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bay Trakya | Weather Lab</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090f17;color:#e5edf5;font-family:Arial,sans-serif}
+header{padding:24px 5%;border-bottom:1px solid #25323e;display:flex;align-items:center;justify-content:space-between}
+.logo{font-size:25px;font-weight:800;letter-spacing:2px}
+.accent{color:#70e2c8}
+small{color:#8295a9;letter-spacing:1px}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:20px;max-width:1700px;margin:auto;padding:24px}
+.panel{background:#111b26;border:1px solid #283746;border-radius:14px;padding:18px}
+h2{font-size:19px;margin:0 0 15px}
+h3{font-size:11px;color:#8295a9;letter-spacing:1.5px;margin:25px 0 12px}
+button,select{font:inherit;background:#17232f;color:#c4d2df;border:1px solid #304150;border-radius:8px;padding:12px;cursor:pointer}
+button:hover{border-color:#70e2c8}
+button.active{background:#123b3d;color:#83f5dc;border-color:#327b73}
+.menu{display:grid;gap:8px}
+.menu button{text-align:left}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0}
+.mapbox{background:#0b131d;border:1px solid #304150;border-radius:10px;overflow:auto;text-align:center}
+.mapbox img{width:100%;height:auto;display:block;margin:auto;object-fit:contain}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}
+.stat{padding:16px;background:#111b26;border:1px solid #283746;border-radius:10px}
+.stat strong{display:block;font-size:21px;margin-top:9px}
+#empty{padding:100px 20px;color:#8295a9}
+#description{color:#aabacb;font-size:14px;line-height:1.7}
+footer{padding:25px;text-align:center;color:#8295a9;font-size:12px;border-top:1px solid #25323e}
+@media(max-width:800px){
+.layout{grid-template-columns:1fr;padding:12px}
+.menu{grid-template-columns:1fr 1fr}
+.stats{gap:6px}
+.stat{padding:10px}
+.stat strong{font-size:16px}
+.logo{font-size:19px}
+}
+</style>
+</head>
+<body>
+<header>
+<div>
+<div class="logo">BAY TRAKYA<span class="accent">.</span></div>
+<small>WEATHER LAB / NUMERICAL WEATHER PREDICTION</small>
+</div>
+<small class="accent">BETA 0.3</small>
+</header>
+
+<div class="layout">
+<aside class="panel">
+<small>METEOROLOJİK MODEL LABORATUVARI</small>
+<h3>01 / MODEL SEÇİMİ</h3>
+<div class="menu" id="models"></div>
+<h3>02 / TAHMİN BÖLGESİ</h3>
+<div class="menu" id="regions"></div>
+<h3>03 / MODEL ARŞİVİ</h3>
+<div id="archive"></div>
+<h3>MODEL HAKKINDA</h3>
+<p style="font-size:13px;color:#8295a9;line-height:1.7">
+Bağımsız bölgesel model çalışmaları ve deneysel meteorolojik tahminler.
+</p>
+</aside>
+
+<main>
+<section class="panel">
+<small class="accent" id="modelinfo"></small>
+<h2 id="title" style="margin-top:10px"></h2>
+<div id="date" style="font-size:13px;color:#8295a9"></div>
+<div class="tabs" id="params"></div>
+<div class="tabs">
+<button onclick="changeZoom(-0.25)">−</button>
+<button onclick="changeZoom(0.25)">+</button>
+<button onclick="zoom=1;updateZoom()">Sıfırla</button>
+<button id="fullscreen">Tam ekran</button>
+</div>
+<div class="mapbox" id="mapbox">
+<img id="map" alt="WRF tahmin haritası">
+<div id="empty">Bu seçim için henüz tahmin yayımlanmadı.</div>
+</div>
+<p id="description"></p>
+</section>
+
+<div class="stats">
+<div class="stat"><small>ÇÖZÜNÜRLÜK</small><strong id="resolution">4 km</strong></div>
+<div class="stat"><small>TAHMİN ARALIĞI</small><strong id="duration">15 saat</strong></div>
+<div class="stat"><small>TOPOGRAFYA</small><strong id="terrain">30″</strong></div>
+</div>
+</main>
+</div>
+
+<footer>
+BAY TRAKYA WEATHER LAB © 2026<br><br>
+Deneysel meteorolojik tahminler. Resmî meteorolojik uyarı niteliği taşımaz.
+</footer>
+
+<script>
+const models=["WRF-ARW","ICON + ARPEGE","ICON + GFS","ECMWF Ensemble"];
+const regions=["Trakya & İstanbul","Marmara geneli","İç Ege","Ankara","Türkiye geneli"];
+const params=["Toplam yağış","Kar örtüsü","Sıcaklık","Rüzgâr"];
+let model=0,region=0,param=0,zoom=1;
+const el=id=>document.getElementById(id);
+
+function buttons(id,items,selected,callback){
+el(id).innerHTML="";
+items.forEach((name,i)=>{
+const b=document.createElement("button");
+b.textContent=name;
+b.className=i===selected?"active":"";
+b.onclick=()=>{callback(i);render()};
+el(id).appendChild(b);
+});
+}
+
+function updateZoom(){
+el("map").style.width=(zoom*100)+"%";
+    el("map").style.maxHeight=zoom===1?"65vh":"none";
+    el("map").style.objectFit="contain";
+}
+
+function changeZoom(delta){
+zoom=Math.max(1,Math.min(4,zoom+delta));
+updateZoom();
+}
+
+
+const catalog = {
+"0-0": [
+["Toplam yağış","WRF_V3_yagis.png","30 Kasım 00.00–15.00 TSİ","15 saatlik toplam yağış (mm)."],
+["Kar örtüsü","WRF_V3_kar.png","30 Kasım 15.00 TSİ","Tahmin sonundaki toplam kar kalınlığı (cm)."]
+],
+"0-1": [
+["Toplam yağış","WRF_Marmara_yagis.png","30 Kasım 03.00 – 1 Aralık 15.00 TSİ","36 saatlik toplam yağış (mm)."],
+["Kar örtüsü","WRF_Marmara_kar.png","1 Aralık 15.00 TSİ","Tahmin sonundaki toplam kar kalınlığı (cm)."]
+],
+"1-1": [
+["Toplam yeni kar","ICON_ARPEGE_Marmara.png","28 Kasım 2026 / 12Z","ICON ve ARPEGE tabanlı deneysel yeni kar tahmini (cm)."]
+],
+"1-2": [
+["Toplam yeni kar","ICON_ARPEGE_IcEge_Ankara.png","28 Kasım 2026 / 12Z","İç Ege ve Ankara ortak yeni kar tahmini (cm)."]
+],
+"1-3": [
+["Toplam yeni kar","ICON_ARPEGE_IcEge_Ankara.png","28 Kasım 2026 / 12Z","İç Ege ve Ankara ortak yeni kar tahmini (cm)."]
+],
+"2-1": [
+["Toplam yeni kar","ICON_GFS_Marmara.png","28 Kasım 2026 / 12Z","ICON ve GFS tabanlı deneysel kar tahmini."]
+],
+"3-1": [
+["Kar olasılığı","ECMWF_Marmara.png","Geçerlilik: harita üzerinde","Ensemble kar tahmini. Eşik ve dönem bilgisi harita üzerinde."]
+],
+"3-4": [
+["Kar olasılığı","ECMWF_Turkiye.png","Geçerlilik: harita üzerinde","Ensemble kar tahmini. Eşik ve dönem bilgisi harita üzerinde."]
+]
+};
+
+function render(){
+buttons("models",models,model,i=>{model=i;param=0});
+buttons("regions",regions,region,i=>{region=i;param=0});
+
+const entries=catalog[model+"-"+region]||[];
+if(param>=entries.length)param=0;
+buttons("params",entries.map(x=>x[0]),param,i=>param=i);
+
+const item=entries[param];
+const available=!!item;
+el("modelinfo").textContent=models[model]+" / "+regions[region];
+el("title").textContent=available?item[0]:"Tahmin henüz mevcut değil";
+el("map").style.display=available?"block":"none";
+el("empty").style.display=available?"none":"block";
+
+if(available){
+el("map").src="maps/"+item[1].replace(".png",".webp");
+el("date").textContent=item[2];
+el("description").textContent=item[3];
+}else{
+el("date").textContent="";
+el("description").textContent="";
+}
+el("resolution").textContent=available&&model===0?(region===0?"4 km":"5 km"):"—";
+el("duration").textContent=available&&model===0?(region===0?"15 saat":"36 saat"):"Haritada";
+el("terrain").textContent=available&&model===0?(region===0?"30″":"Low-res"):"—";
+el("archive").textContent=available?(model===0?(region===0?"29 Kasım / 12Z GFS":"29 Kasım / 00Z GFS"):"28 Kasım çalışmaları"):"Henüz veri yok";
+zoom=1;
+updateZoom();
+}
+
+el("fullscreen").onclick=()=>{
+if(document.fullscreenElement)document.exitFullscreen();
+else if(el("mapbox").requestFullscreen)el("mapbox").requestFullscreen();
+};
+
+render();
+</script>
+</body>
+</html>
